@@ -1,44 +1,46 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:json_annotation/json_annotation.dart';
 
+part 'dtypes.freezed.dart';
 part 'dtypes.g.dart';
 
-@JsonSerializable()
-class SinhVien {
-  final String id;
-  final String name;
-  final int ord;
+enum ImportSource {
+  fromFamiSoHoa,
+  fromQuanLyDaoTao;
 
-  const SinhVien({
-    required this.id,
-    required this.name,
-    required this.ord,
-  });
-
-  factory SinhVien.fromJson(Map<String, Object?> json) =>
-      _$SinhVienFromJson(json);
-
-  Map<String, dynamic> toJson() => _$SinhVienToJson(this);
+  @override
+  String toString() {
+    return switch (this) {
+      fromFamiSoHoa => "FaMI Số hóa",
+      fromQuanLyDaoTao => "Quản lý đào tạo",
+    };
+  }
 }
 
-@JsonSerializable()
-class DanhSachLop {
-  final String classId;
-  final String subjectId;
-  final String subjectName;
-  final String teacher;
-  final List<SinhVien> students;
+@freezed
+abstract class Student with _$Student {
+  factory Student({
+    required String id,
+    required String name,
+    required int ord,
+  }) = _Student;
 
-  DanhSachLop({
-    required this.classId,
-    required this.subjectId,
-    required this.subjectName,
-    required this.teacher,
-    required this.students,
-  });
+  factory Student.fromJson(Map<String, Object?> json) =>
+      _$StudentFromJson(json);
+}
 
-  factory DanhSachLop.fromJson(Map<String, Object?> json) =>
-      _$DanhSachLopFromJson(json);
+@freezed
+abstract class Classroom with _$Classroom {
+  const Classroom._();
 
-  Map<String, dynamic> toJson() => _$DanhSachLopToJson(this);
+  factory Classroom({
+    required String classId,
+    required String subjectId,
+    required String subjectName,
+    required String teacher,
+    required List<Student> students,
+    required ImportSource importSource,
+  }) = _Classroom;
+
+  factory Classroom.fromJson(Map<String, Object?> json) =>
+      _$ClassroomFromJson(json);
 }

@@ -2,12 +2,13 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:spreadsheet_decoder/spreadsheet_decoder.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'dtypes.dart';
 
-Future<pw.Font> _loadFont(String path) async {
+Future<Font> _loadFont(String path) async {
   final fontData = await rootBundle.load(path);
-  return pw.Font.ttf(fontData);
+  return Font.ttf(fontData);
 }
 
 final fonts = (
@@ -17,75 +18,49 @@ final fonts = (
   boldItalic: _loadFont("assets/static/NotoSerif-BoldItalic.ttf"),
 );
 
-const cellPadding = pw.EdgeInsetsDirectional.all(3);
+extension StringCasingExtension on String {
+  String get toCapitalized =>
+      length > 0 ? '${this[0].toUpperCase()}${substring(1).toLowerCase()}' : '';
 
-pw.Container TextCell(String text) {
-  return pw.Container(
-    child: pw.Text(text),
-    padding: cellPadding,
+  String get toTitleCase => replaceAll(RegExp(' +'), ' ')
+      .split(' ')
+      .map((str) => str.toCapitalized)
+      .join(' ');
+}
+
+extension _ListHelper on List {
+  List<(T, T?)> _splice<T>() {
+    List<(T, T?)> results = [];
+    T? prev;
+    for (final (i, entry) in indexed) {
+      if (i % 2 == 0) {
+        prev = entry;
+      } else {
+        results.add((prev as T, entry));
+        prev = null;
+      }
+    }
+    if (prev != null) {
+      results.add((prev as T, null));
+    }
+    return results;
+  }
+}
+
+const defaultPadding = EdgeInsetsDirectional.all(3);
+
+Container TextCellH(String text) {
+  return Container(
+    child: Text(text),
+    padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 3, 3),
   );
 }
 
-pw.Container TextCellH(String text) {
-  return pw.Container(
-    child: pw.Text(text),
-    padding: const pw.EdgeInsetsDirectional.fromSTEB(0, 0, 3, 3),
-  );
-}
-
-pw.Divider Medskip() {
-  return pw.Divider(
+Divider Medskip() {
+  return Divider(
     height: 5,
     thickness: 0,
-    borderStyle: pw.BorderStyle.none,
-  );
-}
-
-pw.Table pdfTable<T>({
-  required List<T> data,
-  required List<String> headers,
-  required List<String> Function(T, int) rowBuilder,
-  int? count,
-  Map<int, pw.Alignment>? headerAlignments,
-  Map<int, pw.Alignment>? alignments,
-  Map<int, pw.TableColumnWidth>? columnWidths,
-}) {
-  count = count ?? data.length;
-  return pw.Table(
-    defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-    tableWidth: pw.TableWidth.max,
-    columnWidths: columnWidths,
-    border: pw.TableBorder.all(),
-    children: [
-      pw.TableRow(
-        children: [
-          for (final (i, header) in headers.indexed)
-            pw.Container(
-              padding: cellPadding,
-              alignment: (headerAlignments?[i] ?? pw.Alignment.center),
-              child: pw.Text(
-                header,
-                style: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-            ),
-        ],
-      ),
-      for (final (n, row) in data.indexed)
-        pw.TableRow(
-          children: [
-            for (final (c, text) in rowBuilder(row, n).indexed)
-              pw.Container(
-                padding: cellPadding,
-                alignment: alignments?[c] ?? pw.Alignment.centerLeft,
-                child: pw.Text(
-                  text,
-                ),
-              )
-          ],
-        )
-    ],
+    borderStyle: BorderStyle.none,
   );
 }
 
@@ -112,221 +87,217 @@ List<List<T>> partitionForTwoColTab<T>(
   return ret;
 }
 
-DanhSachLop parseExcelList(String filePath) {
-  var file = File(filePath);
-  var xlsx = SpreadsheetDecoder.decodeBytes(file.readAsBytesSync());
-  var table = xlsx.tables.values.first;
-
-  final classId = table.rows[1][1];
-  final subjectId = table.rows[1][2];
-  final subjectName = table.rows[1][3];
-  final teacher = table.rows[1][18];
-
-  List<SinhVien> students = [];
-  for (int r = 1; r < table.maxRows; r++) {
-    final student = SinhVien(
-      ord: r,
-      id: table.rows[r][4],
-      name: table.rows[r][5],
-    );
-    students.add(student);
-  }
-
-  return DanhSachLop(
-    classId: classId,
-    subjectId: subjectId,
-    subjectName: subjectName,
-    teacher: teacher,
-    students: students,
+Future<Document> buildAttendanceList(Classroom classroom) async {
+  final defaultTextStyle = TextStyle(
+    font: await fonts.base,
+    fontItalic: await fonts.italic,
+    fontBoldItalic: await fonts.boldItalic,
+    fontBold: await fonts.bold,
+    fontSize: 9.0,
   );
-}
-
-List<pw.Page> buildPageDiemDanh(
-  DanhSachLop data, {
-  pw.PageTheme? pageTheme,
-  pw.ThemeData? theme,
-}) {
-  final headerWidget = pw.Table(
-    children: [
-      pw.TableRow(
-        children: [
-          TextCellH("Học phần: "),
-          TextCellH(data.subjectName),
-          TextCellH("Mã học phần: "),
-          TextCellH(data.subjectId),
-        ],
-      ),
-      pw.TableRow(
-        children: [
-          TextCellH("Lớp: "),
-          TextCellH(data.classId),
-          TextCellH("Giảng viên: "),
-          TextCellH(data.teacher),
-        ],
-      ),
-      pw.TableRow(
-        children: [
-          TextCellH("Tuần: "),
-          TextCellH("....."),
-          TextCellH("Ngày: "),
-          TextCellH("..... / ..... / .........."),
-        ],
-      ),
-    ],
+  final bold = defaultTextStyle.copyWith(
+    fontWeight: FontWeight.bold,
   );
 
-  final pages = <pw.Page>[];
-  final studentParts = partitionForTwoColTab(
-    data.students,
-    sizes: [35, 35, 50],
+  final theme = ThemeData(
+    defaultTextStyle: defaultTextStyle,
+    header0: bold.copyWith(fontSize: 21.0),
+    header1: bold.copyWith(fontSize: 19.0),
+    header2: bold.copyWith(fontSize: 17.0),
+    header3: bold.copyWith(fontSize: 15.0),
+    header4: bold.copyWith(fontSize: 13.0),
+    header5: bold.copyWith(fontSize: 11.0),
   );
 
-  // Table data
-  const alignments = {
-    0: pw.Alignment.center,
-    1: pw.Alignment.center,
-  };
-  const columnWidths = {
-    2: pw.IntrinsicColumnWidth(),
-  };
-  const headers = ["STT", "MSSV", "Họ và tên", "Chữ ký"];
-
-  pw.Table buildTable({required students}) {
-    return pdfTable(
-      alignments: alignments,
-      columnWidths: columnWidths,
-      data: students,
-      headers: headers,
-      rowBuilder: (SinhVien entry, int i) {
-        return [entry.ord.toString(), entry.id, entry.name, ""];
-      },
-    );
-  }
-
-  pw.Page buildFirstPage({
-    required List<SinhVien> students,
-    List<SinhVien>? students2,
-  }) {
-    return pw.Page(
-      pageTheme: pageTheme,
-      build: (context) {
-        return pw.Column(
-          children: [
-            pw.Text(
-              "PHIẾU ĐIỂM DANH",
-              style: theme?.header3,
-            ),
-            headerWidget,
-            pw.Flex(
-              direction: pw.Axis.horizontal,
-              children: [
-                pw.Flexible(child: buildTable(students: students)),
-                pw.Flexible(
-                    child: (students2 != null)
-                        ? buildTable(students: students2)
-                        : pw.Text("")),
-              ],
-            )
-          ],
-        );
-      },
-    );
-  }
-
-  pw.Page buildNthPage({
-    required List<SinhVien> students,
-    List<SinhVien>? students2,
-  }) {
-    return pw.Page(
-      pageTheme: pageTheme,
-      build: (context) {
-        return pw.Flex(
-          direction: pw.Axis.horizontal,
-          children: [
-            pw.Flexible(child: buildTable(students: students)),
-            pw.Flexible(
-                child: (students2 != null)
-                    ? buildTable(students: students2)
-                    : pw.Text("")),
-          ],
-        );
-      },
-    );
-  }
-
-  var first = true;
-  while (studentParts.isNotEmpty) {
-    pw.Page Function({
-      required List<SinhVien> students,
-      List<SinhVien>? students2,
-    }) buildPageFn;
-
-    if (first) {
-      first = false;
-      buildPageFn = buildFirstPage;
-    } else {
-      buildPageFn = buildNthPage;
-    }
-
-    if (studentParts.length == 1) {
-      final students = studentParts.removeAt(0);
-      final page = buildPageFn(students: students);
-      pages.add(page);
-    } else {
-      final students1 = studentParts.removeAt(0);
-      final students2 = studentParts.removeAt(0);
-      final page = buildPageFn(
-        students: students1,
-        students2: students2,
-      );
-      pages.add(page);
-    }
-  }
-
-  return pages;
-}
-
-Future<pw.Document> buildAttendanceList(DanhSachLop data) async {
-  final theme = pw.ThemeData(
-    defaultTextStyle: pw.TextStyle(
-      font: await fonts.base,
-      fontItalic: await fonts.italic,
-      fontBoldItalic: await fonts.boldItalic,
-      fontBold: await fonts.bold,
-      fontSize: 9.0,
-    ),
-    header3: pw.TextStyle(
-      font: await fonts.base,
-      fontItalic: await fonts.italic,
-      fontBoldItalic: await fonts.boldItalic,
-      fontBold: await fonts.bold,
-      fontSize: 14.0,
+  const pageTheme = PageTheme(
+    pageFormat: PdfPageFormat.a4,
+    margin: EdgeInsets.symmetric(
+      vertical: 0.5 * PdfPageFormat.inch,
+      horizontal: 0.5 * PdfPageFormat.inch,
     ),
   );
 
-  final pdf = pw.Document(
-    title: "Phiếu điểm danh",
+  final pdf = Document(
+    title: "Phiếu điểm danh lớp ${classroom.subjectName} ${classroom.classId}",
+    creator: "Nguyễn Đức Hùng",
     compress: true,
     theme: theme,
   );
 
-  const pageTheme = pw.PageTheme(
-    pageFormat: PdfPageFormat.a4,
-    clip: true,
-    margin: pw.EdgeInsets.symmetric(
-      vertical: 50,
-      horizontal: 50,
-    ),
+  final skip = Divider(
+    height: 6 * PdfPageFormat.point,
+    borderStyle: BorderStyle.none,
   );
 
-  final pages = buildPageDiemDanh(
-    data,
+  final page = MultiPage(
     pageTheme: pageTheme,
-    theme: theme,
+    build: (context) {
+      return [
+        // Header widget
+        Center(
+          child: Text(
+            "PHIẾU ĐIỂM DANH",
+            style: bold,
+            textScaleFactor: 1.5,
+          ),
+        ),
+
+        skip,
+
+        // Information widget
+        Table(
+          children: [
+            TableRow(
+              children: [
+                Text("Học phần: "),
+                Text(classroom.subjectName),
+                Text("Mã học phần: "),
+                Text(classroom.subjectId),
+              ],
+            ),
+            TableRow(
+              children: [
+                Text("Lớp: "),
+                Text(classroom.classId),
+                Text("Giảng viên: "),
+                Text(classroom.teacher),
+              ],
+            ),
+            TableRow(
+              children: [
+                Text("Tuần: "),
+                Text("....."),
+                Text("Ngày: "),
+                Text("..... / ..... / .........."),
+              ],
+            ),
+          ],
+        ),
+
+        skip,
+
+        // Data
+        EzTable<(Student, Student?)>(
+          alignments: {
+            2: Alignment.centerLeft,
+            6: Alignment.centerLeft,
+          },
+          headerAlignments: {
+            2: Alignment.center,
+            6: Alignment.center,
+          },
+          headers: [
+            "TT",
+            "MSSV",
+            "Họ và tên",
+            "Chữ ký",
+            "TT",
+            "MSSV",
+            "Họ và tên",
+            "Chữ ký",
+          ],
+          data: classroom.students._splice<Student>(),
+          rowBuilder: (i, students) {
+            final (s1, s2) = students;
+            return [
+              s1.ord.toString(),
+              s1.id,
+              s1.name.toString().toTitleCase,
+              null,
+              s2?.ord.toString(),
+              s2?.id,
+              s2?.name.toString().toTitleCase,
+              null,
+            ];
+          },
+        )
+      ];
+    },
   );
-  for (final page in pages) {
-    pdf.addPage(page);
-  }
+
+  pdf.addPage(page);
 
   return pdf;
+}
+
+class EzTable<T> extends StatelessWidget {
+  final List<Object?> headers;
+  final Map<int, Alignment>? alignments;
+  final Map<int, Alignment>? headerAlignments;
+  final TableBorder? border;
+  final EdgeInsetsGeometry padding;
+  final bool dataWrap;
+  final bool headerWrap;
+  final List<T> data;
+  final List<Object?> Function(int, T) rowBuilder;
+  final PdfColor? headerForeground;
+
+  EzTable({
+    required this.data,
+    required this.rowBuilder,
+    required this.headers,
+    this.alignments,
+    this.headerAlignments,
+    this.border,
+    this.padding = defaultPadding,
+    this.dataWrap = false,
+    this.headerWrap = false,
+    this.headerForeground,
+  });
+
+  List<Widget> _headers(Context context) {
+    final theme = Theme.of(context);
+    return [
+      for (final (i, header) in headers.indexed)
+        (header is Widget)
+            ? header
+            : Container(
+                padding: padding,
+                alignment:
+                    headerAlignments?[i] ?? alignments?[i] ?? Alignment.center,
+                child: Text(
+                  header?.toString() ?? "",
+                  softWrap: headerWrap,
+                  style: theme.defaultTextStyle.copyWith(
+                    color: headerForeground,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+    ];
+  }
+
+  @override
+  Widget build(Context context) {
+    final theme = Theme.of(context);
+
+    return Table(
+      border: border ?? TableBorder.all(),
+      children: [
+        // Headers
+        TableRow(
+          verticalAlignment: TableCellVerticalAlignment.middle,
+          children: _headers(context),
+        ),
+        // Data rows
+        for (final (rowCount, row) in data.indexed)
+          TableRow(
+            children: [
+              for (final (colCount, data) in rowBuilder(rowCount, row).indexed)
+                (data is Widget)
+                    ? data
+                    : Container(
+                        padding: padding,
+                        alignment: alignments?[colCount] ?? Alignment.center,
+                        child: Text(
+                          data?.toString() ?? "",
+                          softWrap: dataWrap,
+                          style: theme.defaultTextStyle.copyWith(),
+                        ),
+                      )
+            ],
+          ),
+      ],
+    );
+  }
 }

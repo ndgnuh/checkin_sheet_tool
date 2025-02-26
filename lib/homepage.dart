@@ -1,264 +1,252 @@
 import 'package:flutter/material.dart';
-import 'package:spreadsheet_decoder/spreadsheet_decoder.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:pdf/widgets.dart' show Document;
 
-import 'widgets.dart';
-import 'pdfbuilder.dart' show buildAttendanceList, parseExcelList;
-import 'dtypes.dart';
+import 'pdfbuilder.dart' show buildAttendanceList;
+import 'data.dart';
+import 'abstract_page.dart';
 
-class PageModel extends ChangeNotifier {
-  String? selectedFile;
-  String? error;
-  Document? generatedResult;
-  DanhSachLop? data;
-  List stdouts = [];
-  bool isBuilding = false;
-
-  void reset() {
-    stdouts = [];
-    selectedFile = null;
-    generatedResult = null;
-    data = null;
-    error = null;
-    notifyListeners();
-  }
-
-  void selectFile() async {
-    var result = await FilePicker.platform.pickFiles(
-      allowMultiple: false,
-      initialDirectory: switch (selectedFile) {
-        null => null,
-        String file => p.dirname(file),
-      },
-    );
-
-    var filePath = result?.files.single.path;
-    if (filePath == null) {
+extension _Messages on ScaffoldMessengerState {
+  void showItemize({
+    required String heading,
+    required List<String> items,
+    required Color color,
+  }) {
+    if (items.isEmpty) {
       return;
     }
 
-    stdouts = [];
-    selectedFile = filePath;
-    generatedResult = null;
-    isBuilding = true;
-    notifyListeners();
-    data = parseExcelList(filePath);
-    error = null;
-    // because it is fast;
-    await buildOutput();
-    isBuilding = false;
+    final textTheme = TextTheme.of(context);
+    final style = TextStyle(
+      fontFamily: textTheme.bodyLarge?.fontFamily,
+      fontFamilyFallback: textTheme.bodyLarge?.fontFamilyFallback,
+      fontSize: 30,
+      color: color,
+    );
+    showSnackBar(
+      SnackBar(
+        content: DefaultTextStyle(
+          style: style,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(heading),
+              for (final file in items) Text(file),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _State extends ChangeNotifier {
+  // Constructor
+  static of(BuildContext context, {bool listen = false}) {
+    return Provider.of<_State>(context, listen: listen);
+  }
+
+  //ScaffoldMessengerState messenger;
+  BuildContext context;
+  _State(this.context);
+
+  // State
+  Set<Classroom> classrooms = {};
+  bool loading = false;
+  Map<Classroom, Document> attendanceLists = {};
+  Map<Classroom, String> inputFiles = {};
+
+  void reset() {
+    classrooms = {};
+    loading = false;
+    attendanceLists = {};
+    inputFiles = {};
     notifyListeners();
   }
 
-  void save() async {
-    if (data == null || generatedResult == null) return;
+  // Actions
+  deleteClassroom(Classroom classroom) {
+    classrooms.remove(classroom);
+    notifyListeners();
+  }
 
-    final fileName = "${data?.classId}-${data?.subjectId}.pdf";
-    var mOutput = await FilePicker.platform.saveFile(
-      fileName: fileName,
-      initialDirectory: p.dirname(selectedFile as String),
+  // Load and return list of failed files
+  Future<List<String>> addClass(
+    Future<Classroom?> Function(String) getterFunction,
+  ) async {
+    final failed = <String>[];
+    final res = await FilePicker.platform.pickFiles(
+      dialogTitle: "Chọn danh sách lớp",
+      allowMultiple: true,
+      type: FileType.custom,
+      allowedExtensions: ["xlsx"],
     );
-    switch (mOutput) {
-      case (String outputPath):
-        var outputFile = File(outputPath);
-        final byteData = await generatedResult?.save();
-        await outputFile.writeAsBytes(byteData ?? []);
+    List<String>? filePaths = res?.paths.whereType<String>().toList();
+
+    // Start loading
+    loading = true;
+    notifyListeners();
+
+    // Process if any file selected;
+    switch (filePaths) {
+      case List<String> fPaths:
+        for (final filePath in fPaths) {
+          Classroom? classroom;
+          try {
+            classroom = await getterFunction(filePath);
+          } catch (e, trace) {
+            failed.add(filePath);
+            print(e);
+            print(trace);
+          }
+          switch (classroom) {
+            case Classroom classroom:
+              classrooms.add(classroom);
+              attendanceLists[classroom] = await buildAttendanceList(classroom);
+              inputFiles[classroom] = filePath;
+          }
+        }
     }
+
+    // Stop loading
+    loading = false;
+    notifyListeners();
+    return failed;
   }
 
-  Future<void> buildOutput() async {
-    isBuilding = true;
-    notifyListeners();
-    switch (data) {
-      case DanhSachLop data:
-        generatedResult = null;
-        error = null;
-        stdouts = [];
-        generatedResult = await buildAttendanceList(data);
-      default:
-        error = "Cannot render because there is no data";
+  Future<List<String>> addClassQldt() async {
+    return await addClass(
+      ClassroomRepository.fromQldt,
+    );
+  }
+
+  Future<List<String>> addClassFami() async {
+    return await addClass(
+      ClassroomRepository.fromFami,
+    );
+  }
+
+  Future<List<String>> saveResults() async {
+    final outputs = <String>[];
+    for (final classroom in classrooms) {
+      // final result = await buildAttendanceList(classroom) as Document;
+      final name = p.withoutExtension(inputFiles[classroom] as String);
+      final result = attendanceLists[classroom] as Document;
+      final outputPath = "$name-generated.pdf";
+      final outputFile = File(outputPath);
+      await outputFile.writeAsBytes(await result.save());
+      outputs.add(outputPath);
     }
-    isBuilding = false;
-    notifyListeners();
+    return outputs;
   }
 }
 
-class _ResetButton extends StatelessWidget {
-  const _ResetButton();
+class _ListOfActions extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final sm = ScaffoldMessenger.of(context);
+    final cs = ColorScheme.of(context);
+    void onFinished(outputFiles) {
+      sm.showItemize(
+        heading: "Đã lưu kết quả vào những file sau:",
+        items: outputFiles,
+        color: Colors.green,
+      );
+    }
 
-  Widget builder(context, PageModel model, child) {
-    return ElevatedButton.icon(
-      label: const Text("Reset"),
-      onPressed: model.reset,
+    void onFailed(failedFiles) {
+      sm.showItemize(
+        heading: "Một số file không thể được load:",
+        items: failedFiles,
+        color: Colors.red,
+      );
+    }
+
+    final state = _State.of(context);
+    return Wrap(
+      runSpacing: 10,
+      spacing: 10,
+      children: [
+        ElevatedButton.icon(
+          onPressed: () => state.addClassFami().then(onFailed),
+          label: Text("Nhập từ FaMI Số hóa"),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => state.addClassQldt().then(onFailed),
+          label: Text("Nhập từ QLĐT"),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => state.reset(),
+          label: Text("Xóa tất cả"),
+        ),
+        Consumer<_State>(builder: (context, state, _) {
+          switch (state.loading) {
+            case true:
+              return CircularProgressIndicator();
+            case false:
+              return ElevatedButton.icon(
+                onPressed: (state.classrooms.isNotEmpty)
+                    ? () => state.saveResults().then(onFinished)
+                    : null,
+                label: Text("Lưu"),
+              );
+          }
+        }),
+      ],
     );
   }
+}
+
+class _ListOfClasses extends StatelessWidget {
+  const _ListOfClasses();
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<PageModel>(builder: builder);
-  }
-}
-
-class _BuildButton extends StatelessWidget {
-  const _BuildButton();
-
-  Widget builder(context, PageModel model, child) {
-    return ElevatedButton.icon(
-      label: const Text("Build"),
-      onPressed: model.data == null ? null : model.buildOutput,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<PageModel>(builder: builder);
-  }
-}
-
-class _ErrorViewer extends StatelessWidget {
-  const _ErrorViewer();
-
-  Widget builder(context, String? error, child) {
-    return Text(error ?? "");
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<PageModel, String?>(
-      selector: (context, model) => model.error,
-      builder: builder,
+    return Selector<_State, List<Classroom>>(
+      selector: (context, model) => model.classrooms.toList(),
+      builder: (context, data, _) => ListView.builder(
+        shrinkWrap: true,
+        itemCount: data.length,
+        itemBuilder: (context, i) {
+          final classroom = data[i];
+          return ListTile(
+            onTap: () {},
+            onFocusChange: (_) {},
+            title: Text("Lớp ${classroom.classId} - GV: ${classroom.teacher}"),
+            subtitle: Text(
+                "${classroom.subjectName} - ${classroom.subjectId} - ${classroom.students.length} SV - Nhập từ ${classroom.importSource.toString()}"),
+            trailing: IconButton(
+              onPressed: () => _State.of(context).deleteClassroom(classroom),
+              icon: Icon(Icons.close),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-class _SaveButton extends StatelessWidget {
-  const _SaveButton();
-
-  Widget builder(context, Document? result, child) {
-    return ElevatedButton.icon(
-      label: const Text("Save output"),
-      onPressed: result != null ? Provider.of<PageModel>(context).save : null,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<PageModel, Document?>(
-      selector: (context, model) => model.generatedResult,
-      builder: builder,
-    );
-  }
-}
-
-class _BuildingIndicator extends StatelessWidget {
-  const _BuildingIndicator();
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<PageModel, bool>(
-      selector: (context, model) => model.isBuilding,
-      builder: (context, isBuilding, child) {
-        return switch (isBuilding) {
-          false => const SizedBox.shrink(),
-          true => const CircularProgressIndicator(),
-        };
-      },
-    );
-  }
-}
-
-class _InputPicker extends StatelessWidget {
-  const _InputPicker();
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<PageModel, String?>(
-      selector: (context, model) => model.selectedFile,
-      builder: (context, String? file, child) {
-        return EzTextInput(
-          placeholder: "Export từ QLĐT, click để chọn",
-          onTap: Provider.of<PageModel>(context).selectFile,
-          label: "File excel danh sách lớp",
-          readOnly: true,
-          value: file,
-        );
-      },
-    );
-  }
-}
-
-class _DataField extends StatelessWidget {
-  final String? Function(DanhSachLop?) getField;
-  final String label;
-  const _DataField({
-    required this.getField,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<PageModel, DanhSachLop?>(
-      selector: (context, model) => model.data,
-      builder: (context, DanhSachLop? data, child) {
-        return EzTextInput(
-          label: label,
-          readOnly: true,
-          value: getField(data),
-        );
-      },
-    );
-  }
-}
-
-class AttendantList extends StatelessWidget {
+class AttendantList extends EzPage<_State> {
   const AttendantList({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (context) => PageModel(),
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text("Danh sách điểm danh"),
+  String pageName() => "Danh sách điểm danh";
+
+  @override
+  createState(BuildContext context) => _State(context);
+
+  @override
+  Widget buildBody(BuildContext context) {
+    return Column(
+      children: [
+        _ListOfActions(),
+        Expanded(
+          child: _ListOfClasses(),
         ),
-        body: ListView(
-          children: [
-            const ListTile(title: _ErrorViewer()),
-            const ListTile(title: _InputPicker()),
-            ListTile(
-              title: _DataField(
-                label: "Mã lớp",
-                getField: (data) => data?.classId,
-              ),
-            ),
-            ListTile(
-              title: _DataField(
-                label: "Mã học phần",
-                getField: (data) => data?.subjectId,
-              ),
-            ),
-            ListTile(
-              title: _DataField(
-                label: "Học phần",
-                getField: (data) => data?.subjectName,
-              ),
-            ),
-            ListTile(
-              title: _DataField(
-                label: "Giảng viên",
-                getField: (data) => data?.teacher,
-              ),
-            ),
-            const ListTile(title: _ResetButton()),
-            const ListTile(title: _SaveButton()),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }

@@ -1,0 +1,79 @@
+import 'dtypes.dart';
+import 'package:spreadsheet_decoder/spreadsheet_decoder.dart';
+import 'dart:io';
+
+export 'dtypes.dart';
+
+class ClassroomRepository {
+  static Future<Classroom?> fromQldt(String filePath) async {
+    var file = File(filePath);
+    var xlsx = SpreadsheetDecoder.decodeBytes(
+      await file.readAsBytes(),
+    );
+    var table = xlsx.tables.values.first;
+
+    final classId = table.rows[1][1];
+    final subjectId = table.rows[1][2];
+    final subjectName = table.rows[1][3];
+    final teacher = table.rows[1][18];
+
+    List<Student> students = [];
+    for (int r = 1; r < table.maxRows; r++) {
+      final student = Student(
+        ord: r,
+        id: table.rows[r][4],
+        name: table.rows[r][5],
+      );
+      students.add(student);
+    }
+
+    return Classroom(
+      classId: classId,
+      subjectId: subjectId,
+      subjectName: subjectName,
+      teacher: teacher,
+      students: students,
+      importSource: ImportSource.fromQuanLyDaoTao,
+    );
+  }
+
+  /// Đọc danh sách từ Fami số hóa
+  static Future<Classroom?> fromFami(String filePath) async {
+    final file = File(filePath);
+    final xlsx = SpreadsheetDecoder.decodeBytes(await file.readAsBytes());
+    final table = xlsx.tables.entries.first.value;
+
+    final rows = table.rows;
+    final teacher = rows[2][1].toString();
+    final classId = rows[3][1].toString();
+    final subjectId = rows[1][4].toString();
+    final subjectName = rows[1][1].toString();
+
+    // Probably wrong excel files
+    //  STT MSSV	Họ và tên	Chữ ký	Ghi chú
+    assert(rows[5][0] == "STT");
+
+    // The records start at 6
+    List<Student> students = [
+      for (final row in table.rows)
+        if (row[0] is int)
+          Student(
+            id: row[1].toString(),
+            name: row[2].toString(),
+            ord: int.parse(row[0].toString()), // fool proof
+          ),
+    ];
+
+    // Probably wrong excel files
+    assert(students.isNotEmpty);
+
+    return Classroom(
+      classId: classId,
+      subjectId: subjectId,
+      subjectName: subjectName,
+      teacher: teacher,
+      students: students,
+      importSource: ImportSource.fromFamiSoHoa,
+    );
+  }
+}
