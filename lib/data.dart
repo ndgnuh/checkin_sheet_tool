@@ -58,8 +58,8 @@ class ClassroomRepository {
       for (final row in table.rows)
         if (row[0] is int)
           Student(
-            id: row[1].toString(),
-            name: row[2].toString(),
+            id: row[1]?.toString() ?? "",
+            name: row[2]?.toString() ?? "",
             ord: int.parse(row[0].toString()), // fool proof
           ),
     ];

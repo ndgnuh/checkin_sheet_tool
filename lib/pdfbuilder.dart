@@ -186,6 +186,10 @@ Future<Document> buildAttendanceList(Classroom classroom) async {
             2: Alignment.center,
             6: Alignment.center,
           },
+          columnWidths: {
+            2: FlexColumnWidth(),
+            6: FlexColumnWidth(),
+          },
           headers: [
             "TT",
             "MSSV",
@@ -223,6 +227,7 @@ Future<Document> buildAttendanceList(Classroom classroom) async {
 class EzTable<T> extends StatelessWidget {
   final List<Object?> headers;
   final Map<int, Alignment>? alignments;
+  final Map<int, TableColumnWidth>? columnWidths;
   final Map<int, Alignment>? headerAlignments;
   final TableBorder? border;
   final EdgeInsetsGeometry padding;
@@ -238,6 +243,7 @@ class EzTable<T> extends StatelessWidget {
     required this.headers,
     this.alignments,
     this.headerAlignments,
+    this.columnWidths,
     this.border,
     this.padding = defaultPadding,
     this.dataWrap = false,
@@ -272,6 +278,7 @@ class EzTable<T> extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Table(
+      columnWidths: columnWidths,
       border: border ?? TableBorder.all(),
       children: [
         // Headers
