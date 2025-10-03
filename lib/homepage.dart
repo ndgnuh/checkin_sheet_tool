@@ -73,6 +73,10 @@ class _State extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<String>> addComplexClassFami() async {
+    return [];
+  }
+
   // Load and return list of failed files
   Future<List<String>> addClass(
     Future<Classroom?> Function(String) getterFunction,
@@ -173,6 +177,10 @@ class _ListOfActions extends StatelessWidget {
         ElevatedButton.icon(
           onPressed: () => state.addClassFami().then(onFailed),
           label: Text("Nhập từ FaMI Số hóa"),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => state.addComplexClassFami().then(onFailed),
+          label: Text("Nhập từ FaMI Số hóa (ghép file)"),
         ),
         ElevatedButton.icon(
           onPressed: () => state.addClassQldt().then(onFailed),

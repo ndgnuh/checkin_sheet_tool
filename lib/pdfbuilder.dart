@@ -180,21 +180,22 @@ Future<Document> buildAttendanceList(Classroom classroom) async {
         EzTable<(Student, Student?)>(
           alignments: {
             2: Alignment.centerLeft,
-            6: Alignment.centerLeft,
+            7: Alignment.centerLeft,
           },
           headerAlignments: {
             2: Alignment.center,
-            6: Alignment.center,
+            7: Alignment.center,
           },
           columnWidths: {
             2: FlexColumnWidth(),
-            6: FlexColumnWidth(),
+            7: FlexColumnWidth(),
           },
           headers: [
             "TT",
             "MSSV",
             "Họ và tên",
             "Chữ ký",
+            "",
             "TT",
             "MSSV",
             "Họ và tên",
@@ -208,6 +209,7 @@ Future<Document> buildAttendanceList(Classroom classroom) async {
               s1.id,
               s1.name.toString().toTitleCase,
               null,
+              "",
               s2?.ord.toString(),
               s2?.id,
               s2?.name.toString().toTitleCase,

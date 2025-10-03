@@ -12,17 +12,28 @@ class ClassroomRepository {
     );
     var table = xlsx.tables.values.first;
 
-    final classId = table.rows[1][1];
-    final subjectId = table.rows[1][2];
-    final subjectName = table.rows[1][3];
-    final teacher = table.rows[1][18];
+    // Find which column is which
+    final headers = [
+      for (final header in table.rows[0]) header.toString().toLowerCase()
+    ];
+    final classIdColumn = headers.indexOf("mã lớp");
+    final subjectIdColumn = headers.indexOf("mã học phần");
+    final subjectNameColumn = headers.indexOf("tên học phần");
+    final teacherColumn = headers.indexOf("gv giảng dạy");
+    final studentIdColumn = headers.indexOf("mssv");
+    final studentNameColumn = headers.indexOf("họ và tên sv");
+
+    final classId = table.rows[1][classIdColumn];
+    final subjectId = table.rows[1][subjectIdColumn];
+    final subjectName = table.rows[1][subjectNameColumn];
+    final teacher = table.rows[1][teacherColumn];
 
     List<Student> students = [];
     for (int r = 1; r < table.maxRows; r++) {
       final student = Student(
         ord: r,
-        id: table.rows[r][4],
-        name: table.rows[r][5],
+        id: table.rows[r][studentIdColumn],
+        name: table.rows[r][studentNameColumn],
       );
       students.add(student);
     }
